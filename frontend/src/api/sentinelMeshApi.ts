@@ -8,7 +8,8 @@ import type {
   UpdateAlertRuleRequest,
   CameraDetails,
   CameraRecordingTimeline,
-  CameraSummary
+  CameraSummary,
+  RecordingSegment
 } from "../types";
 
 export const API_BASE_URL =
@@ -182,6 +183,16 @@ export function getCameraRecordingTimeline(
 
   return request<CameraRecordingTimeline>(
     `/api/devices/${encodeURIComponent(deviceId)}/recordings/segments?${query}`,
+    { signal },
+  );
+}
+
+export function getRecentRecordingSegments(
+  deviceId: string,
+  signal?: AbortSignal,
+): Promise<RecordingSegment[]> {
+  return request<RecordingSegment[]>(
+    `/api/devices/${encodeURIComponent(deviceId)}/recordings/segments/recent`,
     { signal },
   );
 }

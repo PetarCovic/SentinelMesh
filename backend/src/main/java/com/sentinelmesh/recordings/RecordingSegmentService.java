@@ -321,7 +321,11 @@ public class RecordingSegmentService
         }
 
         if (coveredUntil.isBefore(requestedEnd))
-            gaps.add(createGap(coveredUntil, requestedEnd));
+        {
+        	gaps.add(createGap(coveredUntil, requestedEnd));
+        }
+        
+        
 
         return List.copyOf(gaps);
     }
@@ -361,16 +365,37 @@ public class RecordingSegmentService
 	    		overlappingSegments
 	    		);
 	    
+	    Duration recordedDuration=Duration.between(start, end);
+	    
+	    for(CameraRecordingGapResponse gap : gaps)
+	    {
+	    	Duration gapDuration=Duration.between(gap.getGapStart(), gap.getGapEnd());
+	    	recordedDuration=recordedDuration.minus(gapDuration);
+	    }
+	    
+	    long totalRecordedDurationSeconds=recordedDuration.getSeconds();
+	    long totalSegmentCount=overlappingSegments.size();
+	    
+	    ArrayList<CameraRecordingGapResponse> reportableGaps=new ArrayList<>();
+        
+        for(CameraRecordingGapResponse gap : gaps)
+        {
+        	long gapMs=Duration.between(gap.getGapStart(), gap.getGapEnd()).toMillis();
+        	
+        	if(gapMs>=1_000)
+        		reportableGaps.add(gap);
+        }
+	    
 	    return new CameraRecordingTimelineResponse(
 	    		deviceId,
 				start,
 				end,
 				recordingTimelineAggregate.getEarliestRecordingTime(),
 				recordingTimelineAggregate.getLatestRecordingTime(),
-				recordingTimelineAggregate.getTotalSegmentCount(),
-				recordingTimelineAggregate.getTotalRecordedDurationSeconds(),
+				totalSegmentCount,
+				totalRecordedDurationSeconds,
 				segments,
-				gaps
+				reportableGaps
 	    		);
 	}
 

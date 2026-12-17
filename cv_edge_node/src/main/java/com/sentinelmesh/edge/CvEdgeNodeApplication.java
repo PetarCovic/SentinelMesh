@@ -136,13 +136,6 @@ public class CvEdgeNodeApplication
 		if(config.isMotionDetectionEnabled())
 			detectors.add(motionDetector);
 
-		if(detectors.isEmpty() && !config.isPersonDetectionEnabled())
-			System.out.println("No detection features enabled. "
-					+ "Edge node will run without detections");
-		else if(detectors.isEmpty())
-			System.out.println("No synchronous detectors enabled. "
-					+ "Edge node will use async person detection only.");
-
 		detectionPipeline=new DetectionPipeline(detectors);
 		
 		VideoClipEncoder videoClipEncoder=new VideoClipEncoder(
@@ -160,9 +153,7 @@ public class CvEdgeNodeApplication
 	            config.getTargetFps(),
 	            eventClipFps,
 	            (eventId, frames, audioRanges)->
-					{				
-						System.out.println("Audio ranges for event " + eventId + ": " + audioRanges.size());
-						
+					{										
 						byte[] encodedBytes=videoClipEncoder.encodeMp4(frames, audioRanges);
 						videoClipUploadClient.uploadVideoClip(
 								config.getDeviceId(),
@@ -206,16 +197,8 @@ public class CvEdgeNodeApplication
 
 			if(!success || frame.isEmpty())
 			{
-				System.out.println("Error capturing frame");
 				return false;
 			}
-
-			System.out.println("Captured frame successfully.");
-			System.out.println("Frame ID: "+frame.getFrameId());
-			System.out.println("Timestamp: "+frame.getTimestamp());
-			System.out.println("Source name: "+frame.getSourceName());
-	        System.out.println("Frame width: " + frame.getWidth());
-	        System.out.println("Frame height: " + frame.getHeight());
 		}finally
 		{
 	        frame.close();
@@ -274,7 +257,6 @@ public class CvEdgeNodeApplication
 
 				if(!success || frame.isEmpty())
 				{
-					System.out.println("Failed to read calibration frame");
 					return false;
 				}
 
@@ -285,12 +267,10 @@ public class CvEdgeNodeApplication
 
 				if(Thread.currentThread().isInterrupted())
 				{
-					System.out.println("Motion detector warmup interrupted");
 					return false;
 				}
 			}
 
-			System.out.println("Motion detector warmed up with " + warmedUpFrames + " frames.");
 			return true;
 		}
 		finally
@@ -570,8 +550,6 @@ public class CvEdgeNodeApplication
 		        throw new IllegalStateException("Unsupported YOLO model mode: "
 		    + config.getYoloModelMode());
 		}
-
-		System.out.println("Creating person detector with YOLO mode: " + config.getYoloModelMode());
 
 		return new PersonDetector(
 		        new YoloPreprocessor(),

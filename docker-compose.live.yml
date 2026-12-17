@@ -1,0 +1,26 @@
+services:
+  live-media:
+    image: bluenviron/mediamtx:1.21.4
+
+    container_name: sentinelmesh-live-media
+
+    restart: unless-stopped
+
+    environment:
+      MTX_RTSPTRANSPORTS: tcp
+
+      MTX_WEBRTCIPSFROMINTERFACES: "false"
+      MTX_WEBRTCADDITIONALHOSTS: "127.0.0.1"
+
+      MTX_WEBRTCLOCALTCPADDRESS: ":8189"
+
+      MTX_HLS: "false"
+      MTX_RTMP: "false"
+      MTX_SRT: "false"
+      MTX_MOQ: "false"
+
+    ports:
+      - "127.0.0.1:8554:8554/tcp"
+      - "127.0.0.1:8889:8889/tcp"
+      - "127.0.0.1:8189:8189/udp"
+      - "127.0.0.1:8189:8189/tcp"

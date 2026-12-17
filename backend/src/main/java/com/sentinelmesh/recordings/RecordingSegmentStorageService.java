@@ -29,17 +29,24 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.drew.imaging.mp4.Mp4MetadataReader;
+import com.drew.metadata.Metadata;
+import com.drew.metadata.mp4.media.Mp4VideoDirectory;
 import com.sentinelmesh.exceptions.RecordingSegmentStorageException;
 import com.sentinelmesh.exceptions.RecordingSegmentValidationException;
 
 @Service
 public class RecordingSegmentStorageService 
 {
+	private static final Logger logger=
+			LoggerFactory.getLogger(RecordingSegmentStorageService.class);
 	private final RecordingSegmentStorageProperties properties;
 	private final Path storageRoot;
 	
@@ -126,16 +133,37 @@ public class RecordingSegmentStorageService
 			throw new RecordingSegmentStorageException("Failed to store RecordingSegment file", e);
 		}
 		
-		long duration=Duration.between(segmentStartTime, segmentEndTime).getSeconds();
-		
+		long duration=Duration.between(
+		        segmentStartTime,
+		        segmentEndTime
+		        ).getSeconds();
+
+		int width=properties.getDefaultWidth();
+		int height=properties.getDefaultHeight();
+
+		if("video/mp4".equalsIgnoreCase(contentType))
+		{
+		    Optional<VideoDimensions> dimensions =
+		            extractVideoDimensions(storagePath);
+
+		    if(dimensions.isPresent())
+		    {
+		        VideoDimensions videoDimensions=dimensions.get();
+
+		        width=videoDimensions.width();
+		        height=videoDimensions.height();
+		    }
+		}
+
 		return new StoredRecordingSegmentFile(
-				storedFilename, 
-				storagePath, 
-				contentType, 
-				fileSizeBytes,
-				Math.toIntExact(duration),
-				properties.getDefaultWidth(),
-				properties.getDefaultHeight());
+		        storedFilename,
+		        storagePath,
+		        contentType,
+		        fileSizeBytes,
+		        Math.toIntExact(duration),
+		        width,
+		        height
+		        );
 	}
 	
 	public Resource loadRecordingSegmentFile(RecordingSegment recordingSegment)
@@ -634,6 +662,73 @@ public class RecordingSegmentStorageService
 			return true;
 		
 		return false;
+	}
+	
+	private record VideoDimensions(
+	        int width,
+	        int height
+	        )
+	{
+	    private VideoDimensions
+	    {
+	        if(width <= 0)
+	            throw new IllegalArgumentException(
+	                    "Video width must be positive");
+
+	        if(height <= 0)
+	            throw new IllegalArgumentException(
+	                    "Video height must be positive");
+	    }
+	}
+	
+	private Optional<VideoDimensions> extractVideoDimensions(
+	        Path videoPath
+	        )
+	{
+	    if(videoPath == null)
+	        throw new IllegalArgumentException(
+	                "Video path cannot be null");
+
+	    try
+	    {
+	        Metadata metadata =
+	                Mp4MetadataReader.readMetadata(videoPath.toFile());
+
+	        for(Mp4VideoDirectory directory :
+	                metadata.getDirectoriesOfType(Mp4VideoDirectory.class))
+	        {
+	            Integer width =
+	                    directory.getInteger(Mp4VideoDirectory.TAG_WIDTH);
+
+	            Integer height =
+	                    directory.getInteger(Mp4VideoDirectory.TAG_HEIGHT);
+
+	            if(width == null || height == null)
+	                continue;
+
+	            if(width <= 0 || height <= 0)
+	                continue;
+
+	            return Optional.of(
+	                    new VideoDimensions(width, height)
+	                    );
+	        }
+
+	        logger.warn(
+	                "No valid video dimensions found for recording: {}",
+	                videoPath.getFileName()
+	                );
+	    }
+	    catch(IOException | RuntimeException ex)
+	    {
+	        logger.warn(
+	                "Failed to extract video dimensions from recording: {}",
+	                videoPath.getFileName(),
+	                ex
+	                );
+	    }
+
+	    return Optional.empty();
 	}
 	
 	private class Visitor extends SimpleFileVisitor<Path>

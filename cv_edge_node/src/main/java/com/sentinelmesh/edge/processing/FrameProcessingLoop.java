@@ -9,6 +9,7 @@ import com.sentinelmesh.edge.camera.Frame;
 import com.sentinelmesh.edge.camera.FrameSource;
 import com.sentinelmesh.edge.config.EdgeNodeConfig;
 import com.sentinelmesh.edge.detection.DetectionResult;
+import com.sentinelmesh.edge.live.LiveAvPublisher;
 import com.sentinelmesh.edge.live.LiveFramePublisher;
 import com.sentinelmesh.edge.media.EventClipCoordinator;
 import com.sentinelmesh.edge.media.FrameAnnotationRenderer;
@@ -21,6 +22,7 @@ public class FrameProcessingLoop
 	private final EdgeNodeConfig config;
 	private final ContinuousRecordingSubsystem recordingSubsystem;
 	private final LiveFramePublisher liveFramePublisher;
+	private final LiveAvPublisher liveAvPublisher;
 	private final FrameAnnotationRenderer frameAnnotationRenderer;
 	private volatile Thread processingThread;
 	private final AudioCaptureWorker audioCaptureWorker;
@@ -28,6 +30,7 @@ public class FrameProcessingLoop
 
 	private final CountDownLatch loopFinished = new CountDownLatch(1);
 	private volatile boolean running=false;
+	private boolean started;
 
 	public FrameProcessingLoop(
 			FrameSource fs,
@@ -66,6 +69,15 @@ public class FrameProcessingLoop
 		this.config=config;
 		this.recordingSubsystem=recordingSubsystem;
 		this.liveFramePublisher=liveFramePublisher;
+		
+		this.liveAvPublisher=new LiveAvPublisher(
+				config.getDeviceId(),
+				config.getLivePreviewFPS(),
+				config.getAudioSampleRate(),
+				config.getAudioChannels(),
+				config.getRecordingAudioGainDb()
+				);
+		
 		this.frameAnnotationRenderer=frameAnnotationRenderer;
 		this.audioCaptureWorker=audioCaptureWorker;
 		this.eventClipCoordinator=eventClipCoordinator;
@@ -73,21 +85,42 @@ public class FrameProcessingLoop
 
 	public void start()
 	{
-	    if(running)
-	        return;
+	    synchronized(this)
+	    {
+	    	if(started)
+		        return;
 
-	    running = true;
-	    processingThread = Thread.currentThread();
+		    started = true;
+		    processingThread = Thread.currentThread();
 
+		    running=true;
+	    }
+	    
 	    try
 	    {
-	        runLoop();
+	    	try
+	    	{
+	    		liveAvPublisher.start();
+	    	}
+	    	catch(RuntimeException ex)
+	    	{
+	    		System.err.println("Live audio/video startup failed: "+ex.getMessage());
+	    	}
+	    	
+	    	runLoop();
 	    }
 	    finally
 	    {
-	    	running=false;
-	        processingThread = null;
-	        loopFinished.countDown();
+	    	try
+	    	{
+	    		liveAvPublisher.close();
+	    	}
+	    	finally
+	    	{
+	    		running=false;
+	    		processingThread=null;
+	    		loopFinished.countDown();
+	    	}
 	    }
 	}
 
@@ -103,26 +136,29 @@ public class FrameProcessingLoop
 
 	public void awaitTermination()
 	{
-	    Thread thread = processingThread;
-	    if (thread == null || thread == Thread.currentThread())
-	        return;
-
-	    boolean interrupted = false;
-	    while (true)
+	    synchronized(this)
 	    {
-	        try
-	        {
-	            loopFinished.await();
-	            break;
-	        }
-	        catch (InterruptedException ex)
-	        {
-	            interrupted = true;
-	        }
+	    	if(!started || processingThread==Thread.currentThread())
+	    		return;
 	    }
-
-	    if (interrupted)
-	        Thread.currentThread().interrupt();
+	    
+	    boolean interrupted=false;
+	    
+	    while(true)
+	    {
+	    	try
+	    	{
+	    		loopFinished.await();
+	    		break;
+	    	}
+	    	catch(InterruptedException ex)
+	    	{
+	    		interrupted=true;
+	    	}
+	    }
+	    
+	    if(interrupted)
+	    	Thread.currentThread().interrupt();
 	}
 
 	private void runLoop()
@@ -137,7 +173,7 @@ public class FrameProcessingLoop
 
 				boolean read=fs.read(frame);
 
-				if(!read)
+				if(!read || !running)
 				{
 					running=false;
 					break;
@@ -182,7 +218,7 @@ public class FrameProcessingLoop
 					System.err.println("Frame Processing failed: "+ex.getMessage());
 				}
 
-				publishLiveFrame(frame, detections);
+				publishLiveFrame(frame, detections, audioChunks, audioRunning);
 
 				sleepForTargetFps(frameStartNanos);
 			}
@@ -226,7 +262,12 @@ public class FrameProcessingLoop
 		}
 	}
 
-	private void publishLiveFrame(Frame frame, List<DetectionResult> detections)
+	private void publishLiveFrame(
+			Frame frame, 
+			List<DetectionResult> detections,
+			List<AudioSampleBuffer> audioChunks,
+			boolean audioRunning
+			)
 	{
 	    Frame copy = null;
 	    Frame frameToPublish = frame;
@@ -245,12 +286,24 @@ public class FrameProcessingLoop
 	                System.err.println("Frame annotation failed: " + ex.getMessage());
 	            }
 	        }
+	        
+	        try
+	        {
+	        	liveAvPublisher.acceptFrame(frameToPublish, audioChunks, audioRunning);
+	        }
+	        catch(RuntimeException ex)
+	        {
+	        	System.err.println("Could not queue live audio/video: "+ex.getMessage());
+	        }
 
-	        liveFramePublisher.acceptFrame(frameToPublish);
-	    }
-	    catch(Exception ex)
-	    {
-	        System.err.println("LiveFramePublisher failed: " + ex.getMessage());
+	        try
+	        {
+	        	liveFramePublisher.acceptFrame(frameToPublish);
+	        }
+	        catch(Exception ex)
+	        {
+	        	System.err.println("LiveFramePublisher failed: "+ex.getMessage());
+	        }
 	    }
 	    finally
 	    {

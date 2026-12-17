@@ -27,8 +27,6 @@ public class FrameAnnotationRenderer
 		try
 		{
 			copy=frame.copy();
-			if(!detections.isEmpty())
-			    throw new IllegalStateException("Temporary annotation failure test");
 			for(DetectionResult result : detections)
 			{
 				if(result==null)

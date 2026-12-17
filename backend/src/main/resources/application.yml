@@ -65,7 +65,7 @@ sentinelmesh:
     minimum-free-space-bytes: 2147483648
 
     retention:
-        enabled: false
+        enabled: true
         duration: 30d
         cleanup-interval: 1h
         batch-size: 100

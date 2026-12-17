@@ -61,7 +61,6 @@ public class HeartbeatLoop
 		try
 		{
 			heartbeatClient.sendHeartbeat(config.getDeviceId(), config.getApiKey());
-			System.out.println("Heartbeat sent");
 		} catch(Exception ex)
 		{
 			System.out.println("Heartbeat failed: "+ex);
