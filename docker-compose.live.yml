@@ -1,6 +1,6 @@
 services:
   live-media:
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.22.1
 
     container_name: sentinelmesh-live-media
 
